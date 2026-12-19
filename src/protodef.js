@@ -21,10 +21,21 @@ function setField (path, val, into) {
   into[c.pop()] = val
 }
 
+// The interpreted switch rewrites its `fields` in place when it resolves a
+// '/'-prefixed constant key, so args containing one must not be shared.
+function hasConstantKey (v) {
+  return v !== null && typeof v === 'object' &&
+    Object.keys(v).some((k) => k.charAt(0) === '/' || hasConstantKey(v[k]))
+}
+
 function extendType (functions, defaultTypeArgs) {
   const json = JSON.stringify(defaultTypeArgs)
   const argPos = reduce(defaultTypeArgs, findArgs, [])
+  // Without '$' parameters the args never change, so parse them once
+  // instead of deep-copying them on every read, write and sizeOf.
+  const sharedArgs = argPos.length === 0 && !hasConstantKey(defaultTypeArgs) ? JSON.parse(json) : null
   function produceArgs (typeArgs) {
+    if (sharedArgs) return sharedArgs
     const args = JSON.parse(json)
     argPos.forEach((v) => {
       setField(v.path, typeArgs[v.val], args)
